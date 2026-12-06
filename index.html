@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper Boat Postman — Chapter Zero (Prototype)</title>
+<style>
+  :root{
+    --ink:#17313d; --paper:#fff7e8; --amber:#ffb020; --teal:#14666b;
+    --panel:rgba(255,247,232,.94); --shadow:0 10px 30px rgba(10,35,45,.28);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0d3b4c;
+    font-family:Georgia,'Times New Roman',serif;color:var(--ink)}
+  #wrap{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  .hud{position:absolute;left:14px;right:14px;top:12px;display:flex;gap:10px;
+    align-items:flex-start;justify-content:space-between;pointer-events:none}
+  .card{background:var(--panel);border:2px solid rgba(23,49,61,.16);border-radius:14px;
+    box-shadow:var(--shadow);padding:9px 13px}
+  #objective{max-width:min(520px,62vw);font-size:17px;line-height:1.25}
+  #objective b{display:block;font-size:19px}
+  #objective .sub{font-size:14px;opacity:.82}
+  #stats{display:flex;gap:14px;align-items:center;font-family:ui-monospace,Menlo,monospace;
+    font-size:15px;white-space:nowrap}
+  .stat label{display:block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.65}
+  #hullbar{width:110px;height:10px;border:1px solid rgba(23,49,61,.45);border-radius:99px;
+    overflow:hidden;background:rgba(23,49,61,.14);margin-top:3px}
+  #hullfill{height:100%;width:100%;background:linear-gradient(90deg,#2e9e6b,#7fc24a);
+    transition:width .18s ease}
+  #timer.low{color:#b3261e;font-weight:700}
+  .btns{position:absolute;right:14px;bottom:14px;display:flex;gap:8px}
+  button{pointer-events:auto;cursor:pointer;border:2px solid rgba(23,49,61,.25);
+    background:var(--panel);color:var(--ink);border-radius:12px;padding:10px 14px;
+    font:600 15px Georgia,serif;box-shadow:var(--shadow)}
+  button:hover{background:#fffdf6} button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+  #toast{position:absolute;left:50%;bottom:74px;transform:translateX(-50%) translateY(12px);
+    max-width:min(640px,90vw);text-align:center;font-size:18px;font-style:italic;
+    opacity:0;transition:opacity .35s ease,transform .35s ease;pointer-events:none}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  #overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(ellipse at 50% 42%,rgba(13,59,76,.18),rgba(8,34,46,.62));
+    padding:18px}
+  #overlay[hidden]{display:none}
+  .sheet{background:var(--panel);border-radius:20px;box-shadow:var(--shadow);
+    max-width:620px;width:100%;padding:30px 34px;text-align:center;
+    border:2px solid rgba(23,49,61,.16)}
+  .sheet h1{margin:0 0 4px;font-size:clamp(30px,5.4vw,46px);line-height:1.05}
+  .sheet h2{margin:0 0 14px;font-size:16px;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--teal);font-weight:600}
+  .sheet p{font-size:17px;line-height:1.45;margin:10px 0}
+  .keys{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:16px 0 6px;
+    font-family:ui-monospace,Menlo,monospace;font-size:13px}
+  .keys span{background:rgba(23,49,61,.08);border:1px solid rgba(23,49,61,.18);
+    border-radius:8px;padding:5px 9px}
+  #startBtn{background:var(--amber);border-color:rgba(23,49,61,.35);font-size:19px;
+    padding:13px 30px;margin-top:14px}
+  .fine{font-size:13px;opacity:.72;margin-top:16px}
+  #burstbar{width:64px;height:10px;border:1px solid rgba(23,49,61,.45);border-radius:99px;
+    overflow:hidden;background:rgba(23,49,61,.14);margin-top:3px}
+  #burstfill{height:100%;width:100%;background:linear-gradient(90deg,#e8a13a,#ffb020);
+    transition:width .12s ease}
+  #galleryBtn{background:#fffdf6;font-size:15px;padding:10px 18px;margin-top:10px}
+  #gallery{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    background:rgba(8,34,46,.66);padding:18px;z-index:5}
+  #gallery[hidden]{display:none}
+  #gallery .sheet{text-align:left;max-width:680px;max-height:88vh;overflow:auto}
+  #gallery h1{font-size:26px;text-align:center}
+  #gallery h2{text-align:center}
+  #gallery ul{margin:8px 0;padding-left:20px;font-size:15px;line-height:1.5}
+  #gallery li{margin-bottom:8px}
+  #gallery a{color:var(--teal)}
+  #gallery .closeRow{text-align:center}
+  @media (max-width:640px){
+    #objective{font-size:14px;max-width:54vw} #objective b{font-size:15px}
+    #stats{gap:8px;font-size:13px} #hullbar{width:64px}
+    .sheet{padding:22px 18px}
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" aria-label="Paper Boat Postman game canvas"></canvas>
+
+  <div class="hud" aria-live="polite">
+    <div class="card" id="objective"><b>Paper Boat Postman</b><span class="sub">Chapter Zero</span></div>
+    <div class="card" id="stats">
+      <div class="stat"><label>Parcels</label><span id="parcels">0 / 5</span></div>
+      <div class="stat"><label>Hull</label><div id="hullbar"><div id="hullfill"></div></div></div>
+      <div class="stat"><label>Burst</label><div id="burstbar"><div id="burstfill"></div></div></div>
+      <div class="stat"><label>Storm</label><span id="timer">5:00</span></div>
+    </div>
+  </div>
+
+  <div class="card" id="toast"></div>
+
+  <div class="btns">
+    <button id="muteBtn" type="button" aria-label="Toggle sound">Sound: on</button>
+    <button id="restartBtn" type="button">Restart (R)</button>
+  </div>
+
+  <div id="overlay">
+    <div class="sheet">
+      <h1 id="ovTitle">Paper Boat Postman</h1>
+      <h2 id="ovSub">Chapter Zero</h2>
+      <p id="ovText">The village is flooded, the storm is coming, and five memory
+        parcels still need delivering. Steer your little paper boat, keep its hull
+        dry, and light the lighthouse before the storm arrives.</p>
+      <div class="keys">
+        <span>W A S D / Arrows — steer</span><span>Hold mouse / touch — sail there</span>
+        <span>Space / Shift — paddle burst</span><span>Ride the current lanes (chevrons)</span>
+        <span>P — pause</span><span>R — restart</span><span>M — mute</span>
+      </div>
+      <button id="startBtn" type="button">Start delivering</button><br>
+      <button id="galleryBtn" type="button">Tripo assets &amp; credits</button>
+      <p class="fine">Prototype build — in-game art is hand-drawn paper-style
+        placeholder. Five Tripo assets were generated in Tripo Studio (see
+        credits); the Free plan blocks GLB/OBJ export, so they are not inside
+        the game yet — proof is linked in the credits.</p>
+    </div>
+  </div>
+
+  <div id="gallery" hidden role="dialog" aria-label="Tripo assets and credits">
+    <div class="sheet">
+      <h1>Tripo assets &amp; credits</h1>
+      <h2>Generated in Tripo Studio — 7 Dec 2026</h2>
+      <p style="text-align:left">Account <b>vexordev</b> (Free plan, 200 credits).
+        Five assets were generated for this game — <b>140 credits used, 60 left</b>.
+        Export (GLB/OBJ) is paywalled on the Free plan, so these models live in
+        Tripo Studio for now and are <b>not</b> rendered inside the game; the
+        in-game art is hand-drawn paper-style placeholder inspired by them.
+        Screenshots of the Studio session are saved in the project folder
+        (<code>tripo-proof/</code>) as usage proof.</p>
+      <ul>
+        <li><b>Paper boat</b> — Smart Mesh P2.0 trial, 0 credits, 5,438 faces.
+          <a href="https://studio.tripo3d.ai/workspace/generate/3c71f0b4-e6f2-49fd-a1dd-096a687b739f" target="_blank" rel="noopener">Open in Tripo Studio</a></li>
+        <li><b>Lighthouse</b> — Smart Mesh P2.0 trial + texture, 20 credits, 4,704 faces.
+          <a href="https://studio.tripo3d.ai/workspace/generate/8ec0c84e-7119-4419-9a32-f53bb2674562" target="_blank" rel="noopener">Open in Tripo Studio</a></li>
+        <li><b>Stilt house</b> — HD H3.0, 40 credits, ~2.0M faces (needs decimation before web use).
+          <a href="https://studio.tripo3d.ai/workspace/generate/4f33dc34-b845-4d89-89e8-ebaeadc92bce" target="_blank" rel="noopener">Open in Tripo Studio</a></li>
+        <li><b>Island tree</b> — HD H3.0, 40 credits, ~2.0M faces.
+          <a href="https://studio.tripo3d.ai/workspace/generate/1893512c-b83a-4c32-919a-ecda3aa0cc0e" target="_blank" rel="noopener">Open in Tripo Studio</a></li>
+        <li><b>Post box &amp; parcel</b> — HD H3.0, 40 credits, ~1.9M faces.
+          <a href="https://studio.tripo3d.ai/workspace/generate/f1c7f2fc-a4de-4096-ad5e-a4322c9fcbb0" target="_blank" rel="noopener">Open in Tripo Studio</a></li>
+      </ul>
+      <p style="text-align:left">All five: <a href="https://studio.tripo3d.ai/assets" target="_blank" rel="noopener">My Assets — Tripo Studio</a>.
+        Free-plan Tripo output is used with attribution; IP of generated output belongs to Tripo.
+        Audio: tiny WebAudio bleeps generated in code. Game code &amp; placeholder art: Vexor.</p>
+      <div class="closeRow"><button id="galleryClose" type="button">Close</button></div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* Paper Boat Postman — Chapter Zero (prototype)
+   All artwork is placeholder shapes drawn in code. No Tripo assets yet. */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const els = {
+  objective: document.getElementById('objective'),
+  parcels: document.getElementById('parcels'),
+  hullfill: document.getElementById('hullfill'),
+  burstfill: document.getElementById('burstfill'),
+  gallery: document.getElementById('gallery'),
+  galleryBtn: document.getElementById('galleryBtn'),
+  galleryClose: document.getElementById('galleryClose'),
+  timer: document.getElementById('timer'),
+  toast: document.getElementById('toast'),
+  overlay: document.getElementById('overlay'),
+  ovTitle: document.getElementById('ovTitle'),
+  ovSub: document.getElementById('ovSub'),
+  ovText: document.getElementById('ovText'),
+  startBtn: document.getElementById('startBtn'),
+  muteBtn: document.getElementById('muteBtn'),
+  restartBtn: document.getElementById('restartBtn'),
+};
+
+const WORLD = { w: 2600, h: 1700 };
+const STORM_SECONDS = 300;           // 5:00 — one full run targets 3-5 minutes
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Deterministic decorations so every run looks the same.
+let seed = 1234567;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+const HOUSES = [
+  { x: 520,  y: 420,  color: '#c65b4e', roof: '#8a3b34', name: 'Mara the net-mender', icon: '◆' },
+  { x: 1180, y: 300,  color: '#d99a3d', roof: '#96631f', name: 'Old Tam the ferryman', icon: '●' },
+  { x: 1850, y: 520,  color: '#5b8a72', roof: '#38604c', name: 'Sister Wren', icon: '▲' },
+  { x: 760,  y: 1180, color: '#6b7fb8', roof: '#45568a', name: 'The twins, Pip & Pop', icon: '■' },
+  { x: 1650, y: 1250, color: '#a86ba8', roof: '#744a74', name: 'Grandma Lume', icon: '★' },
+];
+const DECOR_HOUSES = [
+  { x: 300, y: 900, color: '#b98a5e', roof: '#7d5a3a' },
+  { x: 1450, y: 820, color: '#8aa3a2', roof: '#5d7372' },
+  { x: 2250, y: 950, color: '#c2a15c', roof: '#8a6f38' },
+  { x: 2150, y: 260, color: '#9a7b8f', roof: '#6b5263' },
+  { x: 420, y: 1450, color: '#7d9b76', roof: '#54704e' },
+];
+// Parcel i is picked up at DOCKS[i], delivered to HOUSES[i].
+const DOCKS = [
+  { x: 360, y: 640 }, { x: 900, y: 560 }, { x: 1520, y: 330 },
+  { x: 1150, y: 980 }, { x: 2050, y: 1420 },
+];
+const MEMORIES = [
+  { parcel: 'A mended net, folded small', note: '“Tell Mara the nets held. So did we.”' },
+  { parcel: 'A wedding song, written on river paper', note: '“Tam once ferried a wedding across this water, singing.”' },
+  { parcel: 'A candle in a jam jar', note: '“Wren keeps a candle in the window for boats that are late.”' },
+  { parcel: 'A brass key, still warm from hiding', note: '“Pip hid the key. Pop hid Pip. Both were found.”' },
+  { parcel: 'A hand-drawn map of the old lighthouse', note: '“Grandma Lume remembers when the lighthouse was lit by hand.”' },
+];
+// Flowing current lanes: riding with a lane is fast, fighting it is slow.
+// The storm strengthens every lane after each delivery (see step()).
+const CURRENTS = [
+  { y: 560,  h: 90,  dir: 1,  base: 55 },   // eastward, upper river
+  { y: 980,  h: 100, dir: -1, base: 48 },   // westward, middle river
+  { y: 1380, h: 90,  dir: 1,  base: 62 },   // eastward, lower river
+];
+const WHIRLPOOLS = [
+  { x: 820, y: 760, r: 95 }, { x: 1500, y: 620, r: 110 },
+  { x: 1250, y: 1350, r: 100 }, { x: 2050, y: 760, r: 90 },
+  { x: 560, y: 1020, r: 80 },
+];
+const DEBRIS = Array.from({ length: 26 }, () => ({
+  x: 140 + rnd() * (WORLD.w - 280), y: 140 + rnd() * (WORLD.h - 280),
+  r: 16 + rnd() * 20, a: rnd() * Math.PI * 2, spin: (rnd() - .5) * .25,
+  drift: rnd() * Math.PI * 2,
+}));
+const TREES = Array.from({ length: 34 }, () => ({
+  x: 90 + rnd() * (WORLD.w - 180), y: 90 + rnd() * (WORLD.h - 180),
+  s: .7 + rnd() * .8,
+}));
+const LIGHTHOUSE = { x: 2380, y: 1420 };
+const START = { x: 300, y: 420 };
+
+let S;
+let lastHud = '';
+function reset() {
+  S = {
+    mode: 'title', t: 0, timeLeft: STORM_SECONDS,
+    boat: { x: START.x, y: START.y, vx: 0, vy: 0, angle: 0, hull: 100 },
+    stage: 0,            // parcels delivered
+    carrying: false,
+    checkpoint: { ...START },
+    hurtCd: 0, shake: 0, birds: [], wake: [], rain: [],
+    burst: 100, burstCd: 0, gustT: 6, gustDir: 1, gust: 0,
+    quality: 1, slowFrames: 0, deliveredLog: [],
+    cam: { x: START.x, y: START.y },
+    toastUntil: 0, endReason: '',
+  };
+  updateHud(true);
+}
+reset();
+
+const keys = new Set();
+let pointer = null;
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
+  keys.add(k);
+  if (k === 'r') startRun();
+  if (k === 'm') toggleMute();
+  if (k === 'p' || k === 'escape') togglePause();
+  if ((k === ' ' || k === 'shift') && S.mode === 'playing') paddleBurst();
+  if ((k === 'enter' || k === ' ') && S.mode !== 'playing') startRun();
+});
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+canvas.addEventListener('pointerdown', e => { pointer = { x: e.clientX, y: e.clientY }; });
+addEventListener('pointermove', e => { if (pointer) { pointer.x = e.clientX; pointer.y = e.clientY; } });
+addEventListener('pointerup', () => pointer = null);
+addEventListener('pointercancel', () => pointer = null);
+
+/* ---- tiny WebAudio bleeps (own code, no assets) ---- */
+let audio = null, muted = false;
+function beep(freq, dur = .12, type = 'sine', gain = .05, slide = 0) {
+  if (muted) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain(), now = audio.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, now);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), now + dur);
+    g.gain.setValueAtTime(gain, now);
+    g.gain.exponentialRampToValueAtTime(.0001, now + dur);
+    o.connect(g).connect(audio.destination); o.start(now); o.stop(now + dur);
+  } catch (_) { /* audio is optional */ }
+}
+function toggleMute() {
+  muted = !muted;
+  els.muteBtn.textContent = 'Sound: ' + (muted ? 'off' : 'on');
+}
+els.muteBtn.addEventListener('click', toggleMute);
+els.restartBtn.addEventListener('click', startRun);
+els.startBtn.addEventListener('click', startRun);
+els.galleryBtn.addEventListener('click', () => { els.gallery.hidden = false; els.galleryClose.focus(); });
+els.galleryClose.addEventListener('click', () => { els.gallery.hidden = true; els.startBtn.focus(); });
+// Paddle burst: a short surge in the boat's facing/input direction.
+// Costs stamina (regenerates); the storm makes the boat harder to steer,
+// so bursts are the tool for escaping whirlpools and riding currents.
+function paddleBurst() {
+  if (S.burst < 35 || S.burstCd > 0) return;
+  S.burst -= 35; S.burstCd = .5;
+  const b = S.boat;
+  let dx = Math.cos(b.angle), dy = Math.sin(b.angle);
+  const ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0)
+           - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+  const iy = (keys.has('s') || keys.has('arrowdown') ? 1 : 0)
+           - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
+  if (ix || iy) { const l = Math.hypot(ix, iy); dx = ix / l; dy = iy / l; }
+  b.vx += dx * 430; b.vy += dy * 430;
+  for (let i = 0; i < 6; i++)
+    S.wake.push({ x: b.x - dx * (14 + i * 8), y: b.y - dy * (14 + i * 8), life: 1 });
+  beep(520, .12, 'triangle', .05, 260);
+}
+
+function startRun() {
+  const keepMode = S.mode;
+  reset();
+  S.mode = 'playing';
+  els.overlay.hidden = true;
+  showToast('Pick up the glowing parcel at the dock.');
+  beep(660, .15, 'triangle', .05, 220);
+  return keepMode;
+}
+function togglePause() {
+  if (S.mode === 'playing') {
+    S.mode = 'paused';
+    showOverlay('Paused', 'Chapter Zero', 'The rain waits with you.', 'Resume');
+  } else if (S.mode === 'paused') {
+    S.mode = 'playing'; els.overlay.hidden = true;
+  }
+}
+function showOverlay(title, sub, text, btn) {
+  els.toast.classList.remove('show'); S.toastUntil = 0; // never bleed through the sheet
+  els.ovTitle.textContent = title; els.ovSub.textContent = sub;
+  els.ovText.textContent = text; els.startBtn.textContent = btn;
+  els.overlay.hidden = false;
+  els.startBtn.focus();
+}
+els.startBtn.addEventListener('click', () => {
+  if (S.mode === 'paused') { S.mode = 'playing'; els.overlay.hidden = true; }
+});
+function showToast(msg, secs = 4.5) {
+  els.toast.textContent = msg;
+  els.toast.classList.add('show');
+  S.toastUntil = S.t + secs;
+}
+function objective() {
+  if (S.stage >= 5) return { x: LIGHTHOUSE.x, y: LIGHTHOUSE.y, kind: 'lighthouse' };
+  return S.carrying
+    ? { ...HOUSES[S.stage], kind: 'deliver' }
+    : { ...DOCKS[S.stage], kind: 'pickup' };
+}
+function fmtTime(s) {
+  s = Math.max(0, Math.ceil(s));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function updateHud(force) {
+  const o = objective();
+  const main = S.mode === 'won' ? 'The lighthouse is lit.'
+    : S.mode === 'lost' ? 'The storm took the route.'
+    : o.kind === 'pickup' ? `Pick up parcel ${S.stage + 1} of 5`
+    : o.kind === 'deliver' ? `Deliver to ${HOUSES[S.stage].name} ${HOUSES[S.stage].icon}`
+    : 'Sail to the lighthouse';
+  const sub = o.kind === 'deliver' ? 'Follow the ribbon of light to the marked house.'
+    : o.kind === 'pickup' ? 'The parcel glows at the dock.'
+    : o.kind === 'lighthouse' ? 'All five memories are home.' : '';
+  const key = main + sub + S.stage + Math.round(S.boat.hull) + Math.round(S.burst) + fmtTime(S.timeLeft);
+  if (!force && key === lastHud) return;
+  lastHud = key;
+  els.objective.innerHTML = `<b>${main}</b><span class="sub">${sub}</span>`;
+  els.parcels.textContent = `${S.stage} / 5`;
+  els.burstfill.style.width = Math.max(0, S.burst) + '%';
+  els.hullfill.style.width = Math.max(0, S.boat.hull) + '%';
+  els.hullfill.style.background = S.boat.hull < 30
+    ? 'linear-gradient(90deg,#b3261e,#e06c4f)' : 'linear-gradient(90deg,#2e9e6b,#7fc24a)';
+  els.timer.textContent = fmtTime(S.timeLeft);
+  els.timer.className = S.timeLeft < 45 ? 'low' : '';
+}
+
+function hurt(amount, why) {
+  if (S.hurtCd > 0 || S.mode !== 'playing') return;
+  S.hurtCd = .8;
+  S.boat.hull -= amount;
+  if (!reducedMotion) S.shake = Math.min(9, S.shake + 5);
+  beep(140, .18, 'sawtooth', .045, -70);
+  if (S.boat.hull <= 0) {
+    // Soft fail per JAM.md: respawn at last dock, delivered parcels stay delivered.
+    S.boat.hull = 60;
+    S.boat.x = S.checkpoint.x; S.boat.y = S.checkpoint.y;
+    S.boat.vx = S.boat.vy = 0;
+    S.timeLeft = Math.max(5, S.timeLeft - 15);
+    showToast('The paper hull soaked through. You wash up at the last dock (−15s).');
+  } else if (why) showToast(why, 2.2);
+}
+
+function step(dt) {
+  S.t += dt;
+  if (S.toastUntil && S.t > S.toastUntil) {
+    els.toast.classList.remove('show'); S.toastUntil = 0;
+  }
+  // Ambient birds/wake/rain keep the title screen alive too.
+  for (const b of S.birds) { b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt; }
+  S.birds = S.birds.filter(b => b.life > 0);
+  for (const w of S.wake) w.life -= dt;
+  S.wake = S.wake.filter(w => w.life > 0);
+  if (S.mode !== 'playing') return;
+
+  S.timeLeft -= dt;
+  if (S.timeLeft <= 0) {
+    S.mode = 'lost';
+    showOverlay('The storm arrived', 'Chapter Zero',
+      `You delivered ${S.stage} of 5 parcels before the water turned. ` +
+      'The village will keep the rest of its memories a little longer.',
+      'Try again');
+    beep(220, .5, 'triangle', .06, -120);
+    updateHud(true); return;
+  }
+  S.hurtCd = Math.max(0, S.hurtCd - dt);
+
+  const b = S.boat;
+  let ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0)
+         - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+  let iy = (keys.has('s') || keys.has('arrowdown') ? 1 : 0)
+         - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
+  if (pointer) {
+    const dx = pointer.x - innerWidth / 2, dy = pointer.y - innerHeight / 2;
+    const d = Math.hypot(dx, dy);
+    if (d > 24) { ix = dx / d; iy = dy / d; }
+  }
+  const il = Math.hypot(ix, iy) || 1;
+  const ACCEL = 620, MAXV = 255;
+  b.vx += (ix / il) * ACCEL * dt * (ix || iy ? 1 : 0);
+  b.vy += (iy / il) * ACCEL * dt * (ix || iy ? 1 : 0);
+
+  // Storm escalation (Gemini feedback): every delivery makes the water
+  // angrier — stronger wind, stronger currents, stronger whirlpools, and
+  // sharper gusts. The route is never the same twice.
+  const storm = S.stage; // 0..5
+  const wind = storm * 18 + Math.sin(S.t * .5) * (6 + storm * 6);
+  b.vx += wind * dt;
+
+  // Gusts: every few seconds a gust shoves the boat sideways; the HUD
+  // toast warns a beat ahead. Gusts grow with the storm.
+  S.gustT -= dt;
+  if (S.gustT <= 0) {
+    S.gustT = Math.max(2.6, 6 - storm * .6);
+    S.gustDir = Math.random() < .5 ? -1 : 1;
+    S.gust = 190 + storm * 55;
+    showToast(S.gustDir < 0 ? 'Gust from the east — hold your line!' : 'Gust from the west — hold your line!', 2.2);
+    beep(300, .2, 'sine', .04, 120);
+  }
+  if (S.gust > 0) { b.vx += S.gustDir * S.gust * dt; S.gust = Math.max(0, S.gust - 420 * dt); }
+
+  // Current lanes: ride with the flow for a free push, fight it and you crawl.
+  for (const c of CURRENTS) {
+    if (Math.abs(b.y - c.y) < c.h / 2) {
+      const push = c.base * (1 + storm * .22) * c.dir;
+      b.vx += push * dt;
+    }
+  }
+
+  // Paddle-burst stamina regenerates; burst itself is on a short cooldown.
+  S.burst = Math.min(100, S.burst + 13 * dt);
+  S.burstCd = Math.max(0, S.burstCd - dt);
+
+  // Whirlpools pull and chew the hull — pull scales with the storm.
+  for (const w of WHIRLPOOLS) {
+    const dx = w.x - b.x, dy = w.y - b.y, d = Math.hypot(dx, dy);
+    if (d < w.r * 1.7 && d > 1) {
+      const pull = 340 * (1 + storm * .12) * (1 - d / (w.r * 1.7));
+      b.vx += (dx / d) * pull * dt - (dy / d) * pull * .8 * dt;
+      b.vy += (dy / d) * pull * dt + (dx / d) * pull * .8 * dt;
+      if (d < w.r * .55) hurt(9, 'The whirlpool is tearing the paper!');
+    }
+  }
+
+  const drag = Math.exp(-1.15 * dt);
+  b.vx *= drag; b.vy *= drag;
+  const sp = Math.hypot(b.vx, b.vy);
+  if (sp > MAXV) { b.vx *= MAXV / sp; b.vy *= MAXV / sp; }
+  b.x += b.vx * dt; b.y += b.vy * dt;
+  b.x = Math.max(46, Math.min(WORLD.w - 46, b.x));
+  b.y = Math.max(46, Math.min(WORLD.h - 46, b.y));
+  if (sp > 24) {
+    const target = Math.atan2(b.vy, b.vx);
+    let diff = target - b.angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    b.angle += diff * (1 - Math.exp(-7 * dt));
+    if (S.wake.length < 90 && Math.random() < .55)
+      S.wake.push({ x: b.x - Math.cos(b.angle) * 20, y: b.y - Math.sin(b.angle) * 20, life: 1.4 });
+  }
+
+  // Solid things: houses, lighthouse, debris.
+  const solids = [...HOUSES, ...DECOR_HOUSES].map(h => ({ x: h.x, y: h.y, r: 62 }));
+  solids.push({ x: LIGHTHOUSE.x, y: LIGHTHOUSE.y, r: 58 });
+  for (const s of solids) {
+    const dx = b.x - s.x, dy = b.y - s.y, d = Math.hypot(dx, dy), min = s.r + 20;
+    if (d < min && d > .01) { b.x = s.x + dx / d * min; b.y = s.y + dy / d * min; }
+  }
+  for (const dbr of DEBRIS) {
+    dbr.a += dbr.spin * dt;
+    const dx = b.x - dbr.x, dy = b.y - dbr.y, d = Math.hypot(dx, dy);
+    if (d < dbr.r + 18 && d > .01) {
+      b.vx += dx / d * 190; b.vy += dy / d * 190;
+      hurt(7, 'Debris! Mind the floating wreckage.');
+    }
+  }
+
+  // Objective interactions.
+  const o = objective();
+  const od = Math.hypot(b.x - o.x, b.y - o.y);
+  if (o.kind === 'pickup' && od < 74) {
+    S.carrying = true;
+    S.checkpoint = { x: o.x, y: o.y + 70 };
+    showToast(`Parcel ${S.stage + 1} aboard — ${MEMORIES[S.stage].parcel}, for ${HOUSES[S.stage].name}.`, 5);
+    beep(880, .14, 'triangle', .05, 160);
+  } else if (o.kind === 'deliver' && od < 96) {
+    S.carrying = false;
+    S.stage++;
+    S.checkpoint = { x: o.x, y: o.y + 110 };
+    S.birds.push({ x: b.x, y: b.y - 14, vx: 60, vy: -95, life: 3.2 });
+    S.deliveredLog.push(MEMORIES[S.stage - 1]);
+    showToast(MEMORIES[S.stage - 1].note, 5.5);
+    beep(990, .2, 'triangle', .055, 240);
+    setTimeout(() => beep(1320, .22, 'triangle', .045, 120), 130);
+  } else if (o.kind === 'lighthouse' && od < 118) {
+    S.mode = 'won';
+    const used = fmtTime(STORM_SECONDS - S.timeLeft);
+    const log = S.deliveredLog.map(m => `• ${m.parcel} — ${m.note}`).join('\n');
+    showOverlay('The lighthouse is lit', 'Chapter Zero — complete',
+      `All five memory parcels are home, with ${fmtTime(S.timeLeft)} of calm to spare ` +
+      `(route time ${used}, hull ${Math.round(b.hull)}%).\n\nMemories delivered:\n${log}\n\n` +
+      'Somewhere behind the rain, the village starts remembering out loud.',
+      'Sail again');
+    beep(784, .3, 'triangle', .06); setTimeout(() => beep(1046, .4, 'triangle', .06), 180);
+  }
+
+  // Camera: damped follow with velocity look-ahead (game-feel).
+  const tx = b.x + b.vx * .55, ty = b.y + b.vy * .55;
+  const k = 1 - Math.exp(-3.2 * dt);
+  S.cam.x += (tx - S.cam.x) * k; S.cam.y += (ty - S.cam.y) * k;
+  S.shake = Math.max(0, S.shake - dt * 22);
+  updateHud(false);
+}
+
+/* ---------------- drawing (placeholder shapes) ---------------- */
+// Pre-rendered paper grain (one small tile, reused every frame) — the
+// "paper/toon" unifying layer: one grain + ink outlines over every shape
+// so placeholder art reads as one deliberate paper style, not mixed assets.
+const grain = document.createElement('canvas');
+grain.width = grain.height = 128;
+{
+  const g = grain.getContext('2d');
+  let gs = 987654321;
+  const grnd = () => (gs = (gs * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = `rgba(23,49,61,${.03 + grnd() * .05})`;
+    g.fillRect(grnd() * 128, grnd() * 128, 1.6, 1.6);
+  }
+  g.strokeStyle = 'rgba(255,247,232,.05)';
+  for (let i = 0; i < 24; i++) {
+    g.beginPath(); g.moveTo(grnd() * 128, grnd() * 128);
+    g.lineTo(grnd() * 128, grnd() * 128); g.stroke();
+  }
+}
+const INK = 'rgba(23,49,61,.55)'; // toon outline colour used by all shapes
+function resize() {
+  const dpr = Math.min(1.5, devicePixelRatio || 1); // perf: 1.5 cap, grain hides the difference
+  canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resize); resize();
+
+function ellipse(x, y, rx, ry, fill) {
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = fill; ctx.fill();
+}
+function drawHouse(h, marked) {
+  // stilt island + house; placeholder for Tripo stilt-house asset
+  ellipse(h.x, h.y + 34, 96, 30, 'rgba(24,80,74,.55)');
+  ellipse(h.x, h.y + 26, 82, 24, '#3f7d63');
+  ctx.strokeStyle = '#5d4630'; ctx.lineWidth = 7;
+  for (const dx of [-38, 38]) {
+    ctx.beginPath(); ctx.moveTo(h.x + dx, h.y + 8); ctx.lineTo(h.x + dx, h.y + 44); ctx.stroke();
+  }
+  ctx.fillStyle = h.color;
+  ctx.fillRect(h.x - 52, h.y - 52, 104, 66);
+  ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(h.x - 52, h.y - 52, 104, 66);
+  ctx.fillStyle = h.roof;
+  ctx.beginPath();
+  ctx.moveTo(h.x - 64, h.y - 50); ctx.lineTo(h.x, h.y - 102); ctx.lineTo(h.x + 64, h.y - 50);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffe9a8';
+  ctx.fillRect(h.x - 34, h.y - 34, 20, 20); ctx.fillRect(h.x + 14, h.y - 34, 20, 20);
+  ctx.fillStyle = '#4a3423'; ctx.fillRect(h.x - 10, h.y - 22, 20, 36);
+  if (marked) {
+    const bob = Math.sin(S.t * 3) * 6;
+    ctx.fillStyle = '#ffb020';
+    ctx.beginPath();
+    ctx.moveTo(h.x, h.y - 118 + bob); ctx.lineTo(h.x - 13, h.y - 140 + bob);
+    ctx.lineTo(h.x + 13, h.y - 140 + bob); ctx.closePath(); ctx.fill();
+    ctx.font = '700 26px Georgia'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff7e8'; ctx.fillText(h.icon, h.x, h.y - 148 + bob);
+  }
+}
+function drawTree(t) {
+  ellipse(t.x, t.y + 16 * t.s, 34 * t.s, 11 * t.s, 'rgba(24,80,74,.5)');
+  ctx.strokeStyle = '#5d4630'; ctx.lineWidth = 6 * t.s;
+  ctx.beginPath(); ctx.moveTo(t.x, t.y + 14 * t.s); ctx.lineTo(t.x, t.y - 26 * t.s); ctx.stroke();
+  ellipse(t.x, t.y - 44 * t.s, 34 * t.s, 27 * t.s, '#2f6b4f');
+  ellipse(t.x - 16 * t.s, t.y - 30 * t.s, 22 * t.s, 17 * t.s, '#3c8262');
+  ellipse(t.x + 17 * t.s, t.y - 32 * t.s, 20 * t.s, 15 * t.s, '#35755a');
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(t.x, t.y - 44 * t.s, 34 * t.s, 27 * t.s, 0, 0, Math.PI * 2); ctx.stroke();
+}
+function drawLighthouse(lit) {
+  const { x, y } = LIGHTHOUSE;
+  ellipse(x, y + 40, 110, 34, 'rgba(24,80,74,.55)');
+  ellipse(x, y + 30, 92, 27, '#4a6b5e');
+  if (lit) {
+    const a = S.t * .55;
+    const grad = ctx.createRadialGradient(x, y - 118, 10, x, y - 118, 560);
+    grad.addColorStop(0, 'rgba(255,214,120,.5)'); grad.addColorStop(1, 'rgba(255,214,120,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.moveTo(x, y - 118);
+    ctx.arc(x, y - 118, 560, a - .17, a + .17); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x, y - 118);
+    ctx.arc(x, y - 118, 560, a + Math.PI - .17, a + Math.PI + .17); ctx.closePath(); ctx.fill();
+  }
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = i % 2 ? '#e8e2d4' : '#c65b4e';
+    const w = 46 - i * 4;
+    ctx.fillRect(x - w / 2, y - 18 - i * 24, w, 24);
+  }
+  ctx.fillStyle = '#33424e'; ctx.fillRect(x - 17, y - 146, 34, 12);
+  ellipse(x, y - 124, 13, 11, lit ? '#ffd678' : '#8fa3ad');
+  ctx.fillStyle = '#33424e';
+  ctx.beginPath(); ctx.moveTo(x - 22, y - 146); ctx.lineTo(x, y - 168);
+  ctx.lineTo(x + 22, y - 146); ctx.closePath(); ctx.fill();
+}
+function drawBoat() {
+  const b = S.boat;
+  ctx.save(); ctx.translate(b.x, b.y);
+  ellipse(0, 14, 34, 10, 'rgba(10,45,58,.35)');
+  ctx.rotate(b.angle);
+  // folded paper hull (placeholder for Tripo paper-boat asset)
+  ctx.fillStyle = '#fff7e8';
+  ctx.beginPath();
+  ctx.moveTo(34, 0); ctx.lineTo(8, -15); ctx.lineTo(-26, -11); ctx.lineTo(-16, 0);
+  ctx.lineTo(-26, 11); ctx.lineTo(8, 15); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(23,49,61,.35)'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = '#f3e3c2';
+  ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(-8, -26); ctx.lineTo(-16, 0); ctx.closePath(); ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = '#8a6f4d'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(-4, -30); ctx.stroke();
+  if (S.carrying) {
+    ctx.fillStyle = '#b98a5e'; ctx.fillRect(-14, -8, 17, 14);
+    ctx.strokeStyle = '#c65b4e'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(-5.5, -8); ctx.lineTo(-5.5, 6); ctx.stroke();
+  }
+  ctx.restore();
+}
+function draw() {
+  const W = innerWidth, H = innerHeight;
+  const camX = Math.max(W / 2, Math.min(WORLD.w - W / 2, S.cam.x));
+  const camY = Math.max(H / 2, Math.min(WORLD.h - H / 2, S.cam.y));
+  const shX = S.shake ? (Math.random() - .5) * S.shake : 0;
+  const shY = S.shake ? (Math.random() - .5) * S.shake : 0;
+
+  // water
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  const storminess = S.stage / 5;
+  g.addColorStop(0, storminess > .6 ? '#175263' : '#1d6a7d');
+  g.addColorStop(1, storminess > .6 ? '#0e3d4e' : '#14505f');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.translate(W / 2 - camX + shX, H / 2 - camY + shY);
+
+  // wave strokes
+  ctx.strokeStyle = 'rgba(255,247,232,.13)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 90; i++) {
+    const x = (i * 293) % WORLD.w, y = (i * 421) % WORLD.h;
+    const ph = Math.sin(S.t * 1.3 + i) * 7;
+    ctx.beginPath(); ctx.moveTo(x + ph, y);
+    ctx.quadraticCurveTo(x + 16 + ph, y - 5, x + 32 + ph, y); ctx.stroke();
+  }
+  // current lanes: translucent flow bands with drifting chevrons.
+  // Strength shown by chevron speed; storm stage scales the push (step()).
+  for (const c of CURRENTS) {
+    ctx.fillStyle = 'rgba(255,247,232,.06)';
+    ctx.fillRect(40, c.y - c.h / 2, WORLD.w - 80, c.h);
+    ctx.fillStyle = 'rgba(255,247,232,.34)';
+    const speed = (1 + S.stage * .22) * c.dir;
+    for (let x = 80; x < WORLD.w - 60; x += 130) {
+      const cx = ((x + S.t * 60 * speed) % (WORLD.w - 120) + WORLD.w - 120) % (WORLD.w - 120) + 60;
+      ctx.save(); ctx.translate(cx, c.y);
+      if (c.dir < 0) ctx.scale(-1, 1);
+      ctx.beginPath(); ctx.moveTo(10, -9); ctx.lineTo(-6, 0); ctx.lineTo(10, 9);
+      ctx.lineTo(10, 4); ctx.lineTo(0, 0); ctx.lineTo(10, -4); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // world edge reeds
+  ctx.strokeStyle = 'rgba(63,125,99,.8)'; ctx.lineWidth = 5;
+  ctx.strokeRect(24, 24, WORLD.w - 48, WORLD.h - 48);
+
+  const o = objective();
+  // ribbon of light to objective
+  if (S.mode === 'playing') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,176,32,.55)'; ctx.lineWidth = 3;
+    ctx.setLineDash([2, 14]); ctx.lineDashOffset = -S.t * 46;
+    ctx.beginPath(); ctx.moveTo(S.boat.x, S.boat.y); ctx.lineTo(o.x, o.y); ctx.stroke();
+    ctx.restore();
+  }
+
+  // whirlpools
+  for (const w of WHIRLPOOLS) {
+    for (let r = w.r; r > 12; r -= 16) {
+      ctx.strokeStyle = `rgba(230,245,248,${.34 - r / w.r * .2})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, r, S.t * 1.7 + r, S.t * 1.7 + r + Math.PI * 1.35);
+      ctx.stroke();
+    }
+    ellipse(w.x, w.y, 13, 9, 'rgba(8,34,46,.65)');
+  }
+
+  // docks + waiting parcel
+  DOCKS.forEach((d, i) => {
+    ctx.fillStyle = '#7d5a3a';
+    ctx.fillRect(d.x - 44, d.y - 10, 88, 20);
+    ctx.strokeStyle = 'rgba(23,49,61,.3)'; ctx.lineWidth = 1.4;
+    for (let x = -44; x <= 44; x += 14) {
+      ctx.beginPath(); ctx.moveTo(d.x + x, d.y - 10); ctx.lineTo(d.x + x, d.y + 10); ctx.stroke();
+    }
+    if (i === S.stage && !S.carrying && S.stage < 5) {
+      const bob = Math.sin(S.t * 3.2) * 5;
+      const glow = ctx.createRadialGradient(d.x, d.y - 26 + bob, 4, d.x, d.y - 26 + bob, 52);
+      glow.addColorStop(0, 'rgba(255,214,120,.85)'); glow.addColorStop(1, 'rgba(255,214,120,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(d.x, d.y - 26 + bob, 52, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#b98a5e'; ctx.fillRect(d.x - 15, d.y - 38 + bob, 30, 24);
+      ctx.strokeStyle = HOUSES[i].color; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(d.x, d.y - 38 + bob); ctx.lineTo(d.x, d.y - 14 + bob); ctx.stroke();
+      ctx.font = '700 20px Georgia'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff7e8';
+      ctx.fillText(HOUSES[i].icon, d.x, d.y - 46 + bob);
+    }
+  });
+
+  // y-sorted scenery + boat
+  const drawables = [
+    ...TREES.map(t => ({ y: t.y, f: () => drawTree(t) })),
+    ...DECOR_HOUSES.map(h => ({ y: h.y, f: () => drawHouse(h, false) })),
+    ...HOUSES.map((h, i) => ({
+      y: h.y,
+      f: () => drawHouse(h, S.carrying && i === S.stage),
+    })),
+    { y: LIGHTHOUSE.y, f: () => drawLighthouse(S.stage >= 5) },
+    ...DEBRIS.map(d => ({
+      y: d.y,
+      f: () => {
+        ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.a);
+        ctx.fillStyle = '#6e5138'; ctx.fillRect(-d.r, -6, d.r * 2, 12);
+        ctx.fillStyle = '#86664a'; ctx.fillRect(-d.r, -6, d.r * 2, 4);
+        ctx.restore();
+      },
+    })),
+    { y: S.boat.y, f: drawBoat },
+  ].sort((a, b) => a.y - b.y);
+  for (const d of drawables) d.f();
+
+  // wake ink trail
+  for (const w of S.wake) {
+    ellipse(w.x, w.y, 10 * w.life, 4 * w.life, `rgba(255,247,232,${.22 * w.life})`);
+  }
+  // paper birds
+  for (const b of S.birds) {
+    ctx.save(); ctx.translate(b.x, b.y);
+    const flap = Math.sin(S.t * 14) * 7;
+    ctx.fillStyle = '#fff7e8';
+    ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-4, -5 - flap);
+    ctx.lineTo(-2, 2); ctx.lineTo(-12, 4); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // rain (screen space), heavier as parcels land; adaptive quality thins it
+  const drops = reducedMotion ? 0 : Math.round((26 + S.stage * 26) * S.quality);
+  ctx.strokeStyle = 'rgba(220,240,248,.4)'; ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let i = 0; i < drops; i++) {
+    const x = (i * 197 + S.t * 260) % (W + 60) - 30;
+    const y = (i * 311 + S.t * 620) % (H + 40) - 20;
+    ctx.moveTo(x, y); ctx.lineTo(x - 5, y + 15);
+  }
+  ctx.stroke();
+
+  // objective edge arrow when target is off-screen
+  if (S.mode === 'playing') {
+    const sx = o.x - camX + W / 2, sy = o.y - camY + H / 2;
+    if (sx < 30 || sx > W - 30 || sy < 30 || sy > H - 30) {
+      const cx = Math.max(42, Math.min(W - 42, sx));
+      const cy = Math.max(96, Math.min(H - 42, sy));
+      const a = Math.atan2(sy - H / 2, sx - W / 2);
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(a);
+      ctx.fillStyle = '#ffb020';
+      ctx.beginPath(); ctx.moveTo(17, 0); ctx.lineTo(-11, -11); ctx.lineTo(-11, 11);
+      ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+  }
+  // vignette
+  const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .42, W / 2, H / 2, Math.max(W, H) * .78);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(6,26,36,.42)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+
+  // paper grain + torn-paper sheet edge (unifying paper/toon layer)
+  if (S.quality > .6 && !reducedMotion) {
+    const pat = ctx.createPattern(grain, 'repeat');
+    ctx.fillStyle = pat; ctx.fillRect(0, 0, W, H);
+  }
+  ctx.strokeStyle = 'rgba(255,247,232,.85)'; ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, W - 10, H - 10);
+  ctx.strokeStyle = 'rgba(23,49,61,.35)'; ctx.lineWidth = 2;
+  ctx.strokeRect(11, 11, W - 22, H - 22);
+}
+
+let last = performance.now();
+let dtEma = 16;
+function frame(now) {
+  const rawDt = (now - last) / 1000;
+  const dt = Math.min(.05, rawDt);
+  last = now;
+  // Adaptive quality: if frames stay slow, thin rain/grain and kill shake.
+  dtEma = dtEma * .95 + rawDt * 1000 * .05;
+  if (dtEma > 26 && S.quality > .6) { S.quality = .6; S.shake = 0; }
+  else if (dtEma < 19 && S.quality < 1) S.quality = 1;
+  step(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+updateHud(true);
+els.startBtn.focus();
+
+// QA hooks (prototype only): lets local tests read state without playing by hand.
+window.__PBP_QA = {
+  start: startRun,
+  state: () => ({
+    mode: S.mode, stage: S.stage, carrying: S.carrying,
+    hull: Math.round(S.boat.hull), timeLeft: Math.round(S.timeLeft),
+    burst: Math.round(S.burst), quality: S.quality,
+    deliveredLog: S.deliveredLog.map(m => m.parcel),
+    boat: { x: Math.round(S.boat.x), y: Math.round(S.boat.y) },
+    objective: objective().kind,
+  }),
+  burst: paddleBurst,
+  galleryOpen: () => { els.gallery.hidden = false; return !els.gallery.hidden; },
+  teleportToObjective: () => { const o = objective(); S.boat.x = o.x; S.boat.y = o.y + 40; },
+};
+if (new URLSearchParams(location.search).has('demo')) startRun();
+</script>
+</body>
+</html>
